@@ -23,6 +23,17 @@ from hextools.photon_delivery_system.filters import Filter
 from hextools.photon_delivery_system.slits import Slits
 
 
+def _stop_ends_motion(motor: Motor) -> None:
+    """Like the IOC, STOP brings the motor to rest (DMOV=1).
+
+    These tests mark a motor as moving with DMOV=0 alone, so no mock move is running
+    for STOP to end, and ophyd-async >= 0.22 ``Motor.stop()`` waits for DMOV=1.
+    """
+    callback_on_mock_put(
+        motor.motor_stop, lambda *_, **__: set_mock_value(motor.motor_done_move, 1)
+    )
+
+
 def _mock_slits() -> Slits:
     with init_devices(mock=True):
         slits = Slits("TEST:SLT:", 1)  # type: ignore
@@ -66,6 +77,7 @@ async def test_stop_stops_the_motors_set_moves(
     assert isinstance(device, Stoppable)
     for motor in motors:
         set_mock_value(motor.motor_done_move, 0)
+        _stop_ends_motion(motor)
 
     await maybe_await(device.stop(success=False))
 
@@ -87,9 +99,9 @@ async def _start_objective_change(camera: FOV_2_4_mm_Camera) -> AsyncStatus:
 async def test_stop_during_an_objective_change_fails_its_status(RE: RunEngine):
     camera = _mock_camera()
     status = await _start_objective_change(camera)
+    _stop_ends_motion(camera.obj_selector)
 
     await camera.stop()
-    set_mock_value(camera.obj_selector.motor_done_move, 1)
 
     with pytest.raises(RuntimeError, match="stopped"):
         await asyncio.wait_for(status, timeout=5)
@@ -186,19 +198,22 @@ async def test_no_objective_command_is_sent_after_stop(
     camera = _mock_camera()
     set_mock_value(camera._obj_selector_home_sts, HomeStatus.HOMED)
     set_mock_value(camera.obj_selector.motor_done_move, 1)
-    command = get_mock_put(camera.objective)
-    motor_stop = get_mock_put(camera.obj_selector.motor_stop)
+    puts: list[str] = []
+    callback_on_mock_put(camera.objective, lambda *_, **__: puts.append("command"))
+    callback_on_mock_put(
+        camera.obj_selector.motor_stop, lambda *_, **__: puts.append("stop")
+    )
 
     status = camera.set(CameraObjective.LEFT_4MM)
     for _ in range(ticks_before_stop):
         await asyncio.sleep(0)
-    commands_before_stop = command.call_count
+    commands_before_stop = puts.count("command")
     await camera.stop()
 
     with pytest.raises(RuntimeError, match="stopped"):
         await asyncio.wait_for(status, timeout=5)
-    if command.call_count > commands_before_stop:
+    if puts.count("command") > commands_before_stop:
         # A command already in flight is followed by a motor stop.
-        motor_stop.assert_called_once()
+        assert "stop" in puts[puts.index("command") :]
     else:
-        assert command.call_count == commands_before_stop
+        assert puts.count("command") == commands_before_stop

@@ -22,7 +22,7 @@ bluesky-tiled-plugins = ">=2.0.13,<3"
 hextools = { path = ".", editable = true }
 nslsii = ">=0.13.1,<0.14"
 bluesky = ">=1.16,<1.17"
-ophyd-async = ">=0.21.6,<0.22"
+ophyd-async = ">=0.22.0,<0.23"
 
 [feature.profile.dependencies]
 redis-json-dict = ">=0.2.2,<0.3"

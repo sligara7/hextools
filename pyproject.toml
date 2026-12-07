@@ -34,7 +34,7 @@ dependencies = [
   "numpy",
   "bluesky",
   "nslsii",
-  "ophyd-async[ca, pva]",
+  "ophyd-async[ca, pva]>=0.22.0,<0.23",
   "rich>=15.0.0",
   "scikit-image>=0.26.0",
   "scipy>=1.17.1",
@@ -59,7 +59,7 @@ gui = [
 
 [dependency-groups]
 dev = [
-    "ophyd-async[ca, pva, sim]>=0.17a2",
+    "ophyd-async[ca, pva, sim]>=0.22.0,<0.23",
     "inflection",
     "import-linter",
     "numpydoc",

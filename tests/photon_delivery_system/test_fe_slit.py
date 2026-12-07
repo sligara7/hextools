@@ -78,6 +78,11 @@ async def test_stop_stops_y_while_moving(RE: RunEngine):
     # The RunEngine stops only what it moved, and only if it is Stoppable.
     assert isinstance(fe_slit1, Stoppable)
     set_mock_value(fe_slit1.y.motor_done_move, 0)
+    # Like the IOC, STOP brings Y to rest; ophyd-async >= 0.22 waits for DMOV=1.
+    callback_on_mock_put(
+        fe_slit1.y.motor_stop,
+        lambda *_, **__: set_mock_value(fe_slit1.y.motor_done_move, 1),
+    )
 
     await fe_slit1.stop(success=False)
 

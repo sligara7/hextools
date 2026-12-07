@@ -1,11 +1,14 @@
 """Flyer classes for XPD beamline at NSLS-II."""
 
 import asyncio
+from collections.abc import AsyncGenerator
 
 from ophyd_async.core import (
+    KICKED_OFF,
     ConfinedModel,
     FlyableLogic,
     FlyMotorInfo,
+    WatcherUpdate,
     wait_for_value,
 )
 from ophyd_async.fastcs.panda import CommonPandaBlocks, PandaPcompDirection
@@ -53,7 +56,13 @@ class SingleAxisFlyableLogic(FlyableLogic[SingleAxisFlyscanInfo, None]):
     def __init__(self, panda: CommonPandaBlocks) -> None:
         self.panda = panda
 
-    async def on_prepare(self, value: SingleAxisFlyscanInfo) -> None:
+    async def prepare_to_fly(
+        self,
+        name: str,
+        value: SingleAxisFlyscanInfo,
+        previous_ctx: None,
+    ) -> AsyncGenerator[None | WatcherUpdate, None]:
+        yield None  # no context to carry from prepare to fly
         pcomp = self.panda.pcomp[1]
         pulse = self.panda.pulse[1]
         calc = self.panda.calc[1]  # type: ignore
@@ -97,13 +106,12 @@ class SingleAxisFlyableLogic(FlyableLogic[SingleAxisFlyscanInfo, None]):
         # has been set.
         await bita.set(1)
 
-    async def on_kickoff(self, ctx: None) -> None:
+    async def fly(self, ctx: None) -> AsyncGenerator[KICKED_OFF | WatcherUpdate, None]:
         await wait_for_value(self.panda.pcomp[1].active, True, timeout=10)
-
-    async def on_complete(self, ctx: None) -> None:
+        yield KICKED_OFF
         await wait_for_value(self.panda.pcomp[1].active, False, timeout=None)
 
-    async def stop(self):
+    async def ensure_stopped(self) -> None:
         await self.panda.bits.a.set(0)  # type: ignore
         await wait_for_value(self.panda.pcomp[1].active, False, timeout=1)
 
